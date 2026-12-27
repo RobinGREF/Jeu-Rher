@@ -32,7 +32,7 @@ import { clearLocal, clearRoom, loadLocal, loadRoom, saveLocal, saveRoom } from 
 import { reloadFresh } from './src/reload';
 
 type Mode = 'solo' | 'together' | 'online';
-type Screen = 'home' | 'together' | 'settings' | 'tv' | 'machines';
+type Screen = 'home' | 'together' | 'settings' | 'tv';
 
 const DEFAULTS = { bots: 2, pauseMs: 5000, manual: true, phrasesOn: false, openHands: false, alertsOn: true, ask: true, musicOn: true, musicTrack: DEFAULT_TRACK_50M, hint: true, risk: true, loupe: false, size: '' };
 /** Réglages gardés d'une visite à l'autre (facultatif : sans stockage, on repart des valeurs par défaut). */
@@ -396,26 +396,6 @@ export default function App() {
   if (!game) {
     const back = <Pressable onPress={() => setScreen('home')} style={s.link}><Text style={s.linkTxt}>← Retour</Text></Pressable>;
 
-    if (screen === 'machines') {
-      return (
-        <SafeAreaView style={s.root}>
-          <StatusBar style="light" />
-          <ScrollView contentContainerStyle={s.home}>
-            <Text style={s.title}>🤖 Contre des machines</Text>
-            <Text style={s.sub}>Combien de joueurs machine à ta table ?</Text>
-            {[1, 2, 3].map((n) => (
-              <Pressable key={n} style={s.bigBtn} accessibilityLabel={`${n} machine${n > 1 ? 's' : ''}`}
-                onPress={() => { setBots(n); setMode('solo'); setPendingStart(true); }}>
-                <Text style={s.bigTitle}>{n} machine{n > 1 ? 's' : ''}</Text>
-                <Text style={s.bigSub}>Toi + {n} · {n + 1} joueurs</Text>
-              </Pressable>
-            ))}
-            {back}
-          </ScrollView>
-        </SafeAreaView>
-      );
-    }
-
     if (screen === 'tv') {
       return (
         <SafeAreaView style={s.root}>
@@ -527,12 +507,24 @@ export default function App() {
           <TextInput value={myName} onChangeText={(v) => { setMyName(v); try { localStorage.setItem('50m-name', v); } catch { /* sans stockage */ } }}
             placeholder="Écris ton prénom" placeholderTextColor="#64748b" maxLength={14} style={s.input} accessibilityLabel="Ton prénom" />
 
+          <Text style={[s.label, { marginTop: 4 }]}>🤖 Jouer tout de suite contre des machines</Text>
+          <View style={s.row}>
+            {[1, 2, 3].map((n) => (
+              <Pressable key={n} style={[s.btn, s.grow, { marginTop: 0 }]} accessibilityLabel={`Jouer avec ${n} machine${n > 1 ? 's' : ''}`}
+                onPress={() => { setBots(n); setMode('solo'); setPendingStart(true); }}>
+                <Text style={[s.btnTxt, { textAlign: "center" }]}>{n} machine{n > 1 ? "s" : ""}</Text>
+              </Pressable>
+            ))}
+          </View>
+
           {!onl.kind ? (
             <Text style={s.err}>Le mode en ligne n'est pas configuré sur cette version (voir docs/en-ligne.md). Tu peux jouer contre des machines.</Text>
           ) : (
             <>
-              <Pressable style={s.btn} disabled={onl.busy} onPress={createOnline}>
-                <Text style={s.btnTxt}>🌐 Créer une partie</Text>
+              <Text style={[s.label, { marginTop: 8 }]}>👥 Jouer avec des amis</Text>
+              <Pressable style={s.bigBtn} disabled={onl.busy} onPress={createOnline}>
+                <Text style={s.bigTitle}>🌐 Créer une partie</Text>
+                <Text style={s.bigSub}>Tu reçois un code à envoyer à tes amis</Text>
               </Pressable>
               <View style={s.row}>
                 <TextInput value={codeInput} onChangeText={(v) => setCodeInput(v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))}
@@ -548,11 +540,6 @@ export default function App() {
             </>
           )}
 
-          <Text style={[s.label, { marginTop: 8 }]}>Ou jouer seul</Text>
-          <Pressable style={s.bigBtn} onPress={() => setScreen('machines')}>
-            <Text style={s.bigTitle}>🤖 Contre des machines</Text>
-            <Text style={s.bigSub}>Seul, avec 1 à 3 joueurs machine</Text>
-          </Pressable>
           <View style={s.tiles}>
             <Pressable onPress={openScores} style={s.tile}><Text style={s.tileIco}>🏆</Text><Text style={s.tileTxt}>Meilleurs scores</Text></Pressable>
             <Pressable onPress={() => setStatsOpen(true)} style={s.tile}><Text style={s.tileIco}>📊</Text><Text style={s.tileTxt}>Mes stats</Text></Pressable>
@@ -586,7 +573,8 @@ export default function App() {
           <Text style={s.sub}>{online ? pub?.last?.n ?? 0 : history.length} coups joués</Text>
           {!!game.stats && <StatsTable names={endNames} stats={game.stats} />}
           <Pressable style={s.bigBtn} onPress={openScores}><Text style={s.bigTitle}>🏆 Meilleurs scores</Text></Pressable>
-          <Pressable style={s.btn} onPress={quit}><Text style={s.btnTxt}>{online ? 'Quitter' : 'Rejouer'}</Text></Pressable>
+          {!online && <Pressable style={s.btn} onPress={start} accessibilityLabel="Rejouer une partie"><Text style={s.btnTxt}>🔁 Rejouer</Text></Pressable>}
+          <Pressable style={online ? s.btn : s.link} onPress={quit}><Text style={online ? s.btnTxt : s.linkTxt}>{online ? 'Quitter' : '← Retour à l\'accueil'}</Text></Pressable>
         </ScrollView>
       </SafeAreaView>
     );
