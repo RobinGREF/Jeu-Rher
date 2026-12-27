@@ -2,7 +2,7 @@ import type { GameState } from './engine';
 import { fromWire, toWire } from './online/wire';
 
 /** Parties à reprendre : une partie locale (machines / un téléphone) et le dernier salon en ligne. */
-export type LocalSave = { mode: 'solo' | 'together'; game: GameState; history: string[]; startedAt: number; at: number };
+export type LocalSave = { mode: 'solo' | 'together'; game: GameState; history: string[]; startedAt: number; at: number; bots?: number };
 export type RoomSave = { code: string; at: number };
 
 const LOCAL_KEY = '50m-resume';
@@ -13,7 +13,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const store = (): Store | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 
 export function saveLocal(save: Omit<LocalSave, 'at'>, st: Store | null = store(), now = Date.now()) {
-  try { st?.setItem(LOCAL_KEY, JSON.stringify({ mode: save.mode, game: toWire(save.game), history: save.history.slice(0, 300), startedAt: save.startedAt, at: now })); } catch { /* sans stockage */ }
+  try { st?.setItem(LOCAL_KEY, JSON.stringify({ mode: save.mode, game: toWire(save.game), history: save.history.slice(0, 300), startedAt: save.startedAt, at: now, ...(save.bots ? { bots: save.bots } : {}) })); } catch { /* sans stockage */ }
 }
 
 export function loadLocal(st: Store | null = store(), now = Date.now()): LocalSave | null {
@@ -24,7 +24,7 @@ export function loadLocal(st: Store | null = store(), now = Date.now()): LocalSa
     if ((j.mode !== 'solo' && j.mode !== 'together') || typeof j.game !== 'string' || typeof j.at !== 'number' || now - j.at > MAX_AGE) return null;
     const game = fromWire(j.game);
     if (game.over) return null;
-    return { mode: j.mode, game, history: Array.isArray(j.history) ? j.history.filter((x: unknown) => typeof x === 'string') : [], startedAt: Number(j.startedAt) || j.at, at: j.at };
+    return { mode: j.mode, game, history: Array.isArray(j.history) ? j.history.filter((x: unknown) => typeof x === 'string') : [], startedAt: Number(j.startedAt) || j.at, at: j.at, ...(Number.isInteger(j.bots) && j.bots > 0 && j.bots < game.players ? { bots: j.bots } : {}) };
   } catch { return null; }
 }
 

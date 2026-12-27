@@ -74,6 +74,9 @@ export default function App() {
   const [pendingStart, setPendingStart] = useState(false);
   const [tv, setTv] = useState(false); // mode télé : suivre la table sans jouer
   const [bots, setBots] = useState(saved.bots);
+  const [offH, setOffH] = useState(1); // écran « hors ligne » : humains autour du téléphone
+  const [offB, setOffB] = useState(2); // … et machines
+  const [localBots, setLocalBots] = useState(0); // un téléphone partagé : machines aux derniers sièges
   const [players, setPlayers] = useState(2);
   const [openHands, setOpenHands] = useState(saved.openHands);
   const [phrasesOn, setPhrasesOn] = useState(saved.phrasesOn);
@@ -126,6 +129,7 @@ export default function App() {
   const [scores, setScores] = useState<ScoreEntry[]>(loadScores);
   const [scoresOpen, setScoresOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [homeMenu, setHomeMenu] = useState(false); // encart « paramètres » en haut à droite de l'accueil
   const [lastRank, setLastRank] = useState<number | null>(null);
   const [lastScoreId, setLastScoreId] = useState<string | null>(null);
   const [lastCode, setLastCode] = useState<string | null>(null); // salon de la dernière partie en ligne (pour la repérer dans le tableau partagé)
@@ -152,8 +156,9 @@ export default function App() {
   const scale = roomy ? 0.7 : loupe ? loupeScale : Math.min(1, Math.max(0.66, (height - 200 - (tallBar ? 90 : 0)) / 560));
 
   const solo = mode === 'solo';
-  const botSeats = (n: number) => (solo ? Array.from({ length: n - 1 }, (_, i) => i + 1) : []);
-  const seat = (p: number) => (online ? pub?.seats[p]?.name ?? `Joueur ${p + 1}` : solo ? (p === 0 ? cleanName(myName, 'Moi') : BOT_NAMES[p - 1] ?? `Machine ${p}`) : `Joueur ${p + 1}`);
+  const botSeats = (n: number) => (solo ? Array.from({ length: n - 1 }, (_, i) => i + 1) : mode === 'together' ? Array.from({ length: Math.min(localBots, n - 1) }, (_, i) => n - localBots + i) : []);
+  const isBot = (p: number, n = game?.players ?? 0) => botSeats(n).includes(p);
+  const seat = (p: number) => (online ? pub?.seats[p]?.name ?? `Joueur ${p + 1}` : solo ? (p === 0 ? cleanName(myName, 'Moi') : BOT_NAMES[p - 1] ?? `Machine ${p}`) : isBot(p) ? BOT_NAMES[p - ((game?.players ?? 0) - localBots)] ?? `Machine ${p}` : `Joueur ${p + 1}`);
   const effPause = online ? pub?.options.pauseMs ?? 5000 : pauseMs;
   /** Applique les annonces automatiques des machines après chaque changement du tapis. */
   const sync = (g: GameState) => {
@@ -191,12 +196,12 @@ export default function App() {
   // Tour d'une machine : une courte pause pour qu'on voie ce qui se passe, puis elle joue.
   useEffect(() => {
     if (!game || game.over) return;
-    if (!solo || game.current === 0 || clickMode || pendingAns.length) return; // « à mon clic » : la machine attend le bouton ; ou une réponse
+    if (!isBot(game.current) || clickMode || pendingAns.length) return; // « à mon clic » : la machine attend le bouton ; ou une réponse
     // Si une machine vient d'annoncer « je peux », on laisse plus de temps pour repérer sur quelles missions.
     const announced = game.canDo.some((a) => botSeats(game.players).includes(a.player));
     const id = setTimeout(() => doBotMove(game), botDelayMs(pauseMs, announced));
     return () => clearTimeout(id);
-  }, [game, mode, pauseMs, clickMode, pendingAns.length]);
+  }, [game, mode, localBots, pauseMs, clickMode, pendingAns.length]);
 
   // La saisie d'une annonce s'arrête dès que le tapis change (carte posée, mission remplacée).
   const boardKey = game ? game.piles.map((p) => p[p.length - 1].id).join('-') + game.missions.map((m) => m.id).join('') : '';
@@ -212,12 +217,12 @@ export default function App() {
       ? (pub?.seats ?? []).map((s) => ({ name: s.name, bot: s.bot }))
       : solo
         ? [{ name: cleanName(myName, 'Moi'), bot: false }, ...Array.from({ length: game.players - 1 }, (_, i) => ({ name: BOT_NAMES[i] ?? `Machine ${i + 1}`, bot: true }))]
-        : Array.from({ length: game.players }, (_, i) => ({ name: `Joueur ${i + 1}`, bot: false }));
+        : Array.from({ length: game.players }, (_, i) => ({ name: seat(i), bot: isBot(i) }));
     const entry: ScoreEntry = {
       id: `${key}-${game.completed}`, at: Date.now(), completed: game.completed, medal: game.medal,
       plays: online ? pub?.last?.n ?? 0 : history.length, mode, players,
     };
-    const mineSeats = online ? (osnap && osnap.mySeat >= 0 ? [osnap.mySeat] : []) : solo ? [0] : Array.from({ length: game.players }, (_, i) => i);
+    const mineSeats = online ? (osnap && osnap.mySeat >= 0 ? [osnap.mySeat] : []) : solo ? [0] : Array.from({ length: game.players }, (_, i) => i).filter((i) => !isBot(i));
     if (mineSeats.length) saveLifetime(addLifetime(loadLifetime(), { mode, completed: game.completed, medal: game.medal, plays: entry.plays }, mineSeats.flatMap((i) => (game.stats?.[i] ? [game.stats[i]] : []))));
     const { list, rank } = addScore(loadScores(), entry);
     saveScores(list);
@@ -262,7 +267,7 @@ export default function App() {
   const inviteDone = useRef(false);
   useEffect(() => {
     if (!invited || inviteDone.current) return;
-    setCodeInput(invited);
+    setCodeInput(invited); setScreen('online');
     if (onl.kind && myName.trim()) {
       inviteDone.current = true;
       setMode('online'); setTv(false); onl.join(invited, myName); setInvited(null); clearRoomParam();
@@ -288,7 +293,7 @@ export default function App() {
   useEffect(() => {
     if (online || !localGame) return;
     if (localGame.over) clearLocal();
-    else saveLocal({ mode: mode === 'solo' ? 'solo' : 'together', game: localGame, history, startedAt: startedAt.current });
+    else saveLocal({ mode: mode === 'solo' ? 'solo' : 'together', game: localGame, history, startedAt: startedAt.current, bots: mode === 'together' ? localBots : 0 });
   }, [localGame, history]);
   useEffect(() => {
     if (!online || tv || !osnap?.code) return; // une télé n'est pas un joueur : rien à reprendre
@@ -306,7 +311,7 @@ export default function App() {
   }, [pendingStart]);
 
   const start = () => {
-    const n = solo ? bots + 1 : players;
+    const n = solo ? bots + 1 : players + (mode === 'together' ? localBots : 0);
     const g = newGame(n);
     setGame(sync(g));
     setRevealed(false); setSelected(null); setHistory([]); setError('');
@@ -371,7 +376,8 @@ export default function App() {
   const resumeLocal = () => {
     const sv = loadLocal();
     if (!sv) return;
-    setMode(sv.mode); setGame(sv.mode === 'solo' ? syncBotAnnouncements(sv.game, Array.from({ length: sv.game.players - 1 }, (_, i) => i + 1)) : sv.game); setHistory(sv.history);
+    const lb = sv.mode === 'together' ? sv.bots ?? 0 : 0;
+    setLocalBots(lb); setMode(sv.mode); setGame(sv.mode === 'solo' ? syncBotAnnouncements(sv.game, Array.from({ length: sv.game.players - 1 }, (_, i) => i + 1)) : lb ? syncBotAnnouncements(sv.game, Array.from({ length: lb }, (_, i) => sv.game.players - lb + i)) : sv.game); setHistory(sv.history);
     setRevealed(false); setSelected(null); setError(''); setSigMode('play'); setSpeaker(null); setMenu(false); setInfo(false);
     setTextFor(null); setLastPlay(null); setParty(null); setPicking(null); setPicked([]); setResultSeen(false);
     startedAt.current = sv.startedAt; savedKey.current = null; setLastRank(null); setLastScoreId(null);
@@ -405,24 +411,30 @@ export default function App() {
           <StatusBar style="light" />
           <ScrollView contentContainerStyle={s.home}>
             <Text style={s.title}>📴 Hors ligne</Text>
-            <Text style={s.label}>🤖 Avec des machines (tu joues seul)</Text>
+            <Text style={s.label}>🙂 Joueurs sur ce téléphone</Text>
             <View style={s.row}>
-              {[1, 2, 3].map((n) => (
-                <Pressable key={n} style={[s.btn, s.grow, { marginTop: 0 }]} accessibilityLabel={`Jouer avec ${n} machine${n > 1 ? 's' : ''}`}
-                  onPress={() => { setBots(n); setMode('solo'); setPendingStart(true); }}>
-                  <Text style={[s.btnTxt, { textAlign: 'center' }]}>{n} machine{n > 1 ? 's' : ''}</Text>
+              {[1, 2, 3, 4].map((n) => (
+                <Pressable key={n} onPress={() => { setOffH(n); setOffB((b) => Math.min(b, 4 - n)); }} style={[s.mode, s.grow, { alignItems: 'center', paddingVertical: 14 }, offH === n && s.modeOn]} accessibilityLabel={`${n} joueur${n > 1 ? 's' : ''} sur ce téléphone`}>
+                  <Text style={[s.modeTxt, offH === n && s.modeTxtOn]}>{n}</Text>
                 </Pressable>
               ))}
             </View>
-            <Text style={[s.label, { marginTop: 12 }]}>👥 Sans machine (on se passe le téléphone)</Text>
+            <Text style={[s.label, { marginTop: 12 }]}>🤖 Machines à la table</Text>
             <View style={s.row}>
-              {[2, 3, 4].map((n) => (
-                <Pressable key={n} style={[s.mode, s.grow, { alignItems: 'center', paddingVertical: 16 }]} accessibilityLabel={`${n} joueurs sur ce téléphone`}
-                  onPress={() => { setPlayers(n); setMode('together'); setPendingStart(true); }}>
-                  <Text style={s.modeTxt}>{n} joueurs</Text>
+              {[0, 1, 2, 3].map((n) => (
+                <Pressable key={n} disabled={offH + n > 4} onPress={() => setOffB(n)} style={[s.mode, s.grow, { alignItems: 'center', paddingVertical: 14 }, offB === n && s.modeOn, offH + n > 4 && { opacity: 0.3 }]} accessibilityLabel={`${n} machine${n > 1 ? 's' : ''}`}>
+                  <Text style={[s.modeTxt, offB === n && s.modeTxtOn]}>{n}</Text>
                 </Pressable>
               ))}
             </View>
+            <Text style={s.hint}>{offH + offB < 2 ? 'Il faut au moins 2 joueurs à la table : ajoute un joueur ou une machine.' : `Table de ${offH + offB} : ${'🙂'.repeat(offH)}${'🤖'.repeat(offB)}${offH > 1 ? ' · on se passe le téléphone' : ''}`}</Text>
+            <Pressable style={[s.btn, offH + offB < 2 && { opacity: 0.4 }]} disabled={offH + offB < 2} accessibilityLabel="Lancer la partie"
+              onPress={() => {
+                if (offH === 1) { setBots(offB); setLocalBots(0); setMode('solo'); } else { setPlayers(offH); setLocalBots(offB); setMode('together'); }
+                setPendingStart(true);
+              }}>
+              <Text style={s.btnTxt}>▶ Jouer</Text>
+            </Pressable>
             {back}
           </ScrollView>
         </SafeAreaView>
@@ -440,7 +452,9 @@ export default function App() {
               <Text style={s.err}>Le mode en ligne n'est pas configuré sur cette version (voir docs/en-ligne.md).</Text>
             ) : (
               <>
-                <Pressable style={s.btn} disabled={onl.busy || !myName.trim()} onPress={createOnline}>
+                <TextInput value={myName} onChangeText={(v) => { setMyName(v); try { localStorage.setItem('50m-name', v); } catch { /* sans stockage */ } }}
+                  placeholder="Ton prénom" placeholderTextColor="#64748b" maxLength={14} style={s.input} accessibilityLabel="Ton prénom" />
+                <Pressable style={[s.btn, !myName.trim() && { opacity: 0.4 }]} disabled={onl.busy || !myName.trim()} onPress={createOnline}>
                   <Text style={s.btnTxt}>Créer une partie</Text>
                 </Pressable>
                 <Text style={s.hint}>Tu reçois un code à envoyer à tes amis. Tu peux ajouter des machines dans le salon.</Text>
@@ -448,11 +462,10 @@ export default function App() {
                   <TextInput value={codeInput} onChangeText={(v) => setCodeInput(v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))}
                     placeholder="CODE" placeholderTextColor="#64748b" autoCapitalize="characters" maxLength={4}
                     style={[s.input, s.codeInput]} accessibilityLabel="Code du salon" />
-                  <Pressable style={[s.mode, codeInput.length === 4 && s.modeOn]} disabled={onl.busy || codeInput.length !== 4} onPress={joinOnline}>
+                  <Pressable style={[s.mode, codeInput.length === 4 && s.modeOn]} disabled={onl.busy || codeInput.length !== 4 || !myName.trim()} onPress={joinOnline}>
                     <Text style={[s.modeTxt, codeInput.length === 4 && s.modeTxtOn]}>Rejoindre</Text>
                   </Pressable>
                 </View>
-                {!myName.trim() && <Text style={s.hint}>Écris ton prénom sur l'accueil pour créer ou rejoindre.</Text>}
                 {!!onl.error && <Text style={s.err}>{onl.error}</Text>}
                 {onl.kind === 'local' && <Text style={s.hint}>Test local : les autres joueurs sont les autres onglets de ce navigateur.</Text>}
               </>
@@ -523,11 +536,27 @@ export default function App() {
       <SafeAreaView style={s.root}>
         <StatusBar style="light" />
         <ScrollView contentContainerStyle={s.home}>
+          <View style={s.cornerRow}>
+            <Pressable onPress={() => setHomeMenu(!homeMenu)} style={s.cornerBtn} accessibilityLabel="Paramètres, scores et stats"><Text style={s.cornerTxt}>{homeMenu ? '✕' : '⚙️'}</Text></Pressable>
+          </View>
+          {homeMenu && (
+            <View style={s.cornerCard}>
+              <Text style={s.label}>Ton prénom</Text>
+              <TextInput value={myName} onChangeText={(v) => { setMyName(v); try { localStorage.setItem('50m-name', v); } catch { /* sans stockage */ } }}
+                placeholder="Écris ton prénom" placeholderTextColor="#64748b" maxLength={14} style={s.input} accessibilityLabel="Ton prénom" />
+              <View style={s.tiles}>
+                <Pressable onPress={openScores} style={s.tile}><Text style={s.tileIco}>🏆</Text><Text style={s.tileTxt}>Meilleurs scores</Text></Pressable>
+                <Pressable onPress={() => setStatsOpen(true)} style={s.tile}><Text style={s.tileIco}>📊</Text><Text style={s.tileTxt}>Mes stats</Text></Pressable>
+                <Pressable onPress={() => setScreen('settings')} style={s.tile}><Text style={s.tileIco}>⚙️</Text><Text style={s.tileTxt}>Réglages</Text></Pressable>
+                <Pressable onPress={reloadFresh} style={s.tile} accessibilityLabel="Recharger la dernière version du jeu"><Text style={s.tileIco}>↻</Text><Text style={s.tileTxt}>Mettre à jour</Text></Pressable>
+              </View>
+            </View>
+          )}
           <Text style={s.title}>50 Missions</Text>
-          <Text style={s.sub}>Jeu de cartes coopératif, en ligne avec tes amis</Text>
+          <Text style={s.sub}>Jeu de cartes coopératif</Text>
 
           {!!invited && (
-            <View style={s.resume}><Text style={s.resumeTitle}>👋 Invitation au salon {invited}</Text><Text style={s.resumeSub}>Saisis ton prénom puis touche « Rejoindre ».</Text></View>
+            <View style={s.resume}><Text style={s.resumeTitle}>👋 Invitation au salon {invited}</Text><Text style={s.resumeSub}>Touche « Jouer en ligne », écris ton prénom, puis « Rejoindre ».</Text></View>
           )}
           {resRoom && (
             <View style={s.resume}>
@@ -548,25 +577,15 @@ export default function App() {
             </View>
           )}
 
-          <Text style={s.label}>Ton prénom</Text>
-          <TextInput value={myName} onChangeText={(v) => { setMyName(v); try { localStorage.setItem('50m-name', v); } catch { /* sans stockage */ } }}
-            placeholder="Écris ton prénom" placeholderTextColor="#64748b" maxLength={14} style={s.input} accessibilityLabel="Ton prénom" />
-
           <Pressable style={s.bigBtn} onPress={() => setScreen('offline')} accessibilityLabel="Jouer hors ligne">
             <Text style={s.bigTitle}>📴 Jouer hors ligne</Text>
-            <Text style={s.bigSub}>Sur ce téléphone, avec ou sans machines</Text>
+            <Text style={s.bigSub}>Sur ce téléphone : tes amis et/ou des machines</Text>
           </Pressable>
           <Pressable style={s.bigBtn} onPress={() => setScreen('online')} accessibilityLabel="Jouer en ligne">
             <Text style={s.bigTitle}>🌐 Jouer en ligne</Text>
             <Text style={s.bigSub}>Chacun sur son téléphone, avec un code</Text>
           </Pressable>
 
-          <View style={s.tiles}>
-            <Pressable onPress={openScores} style={s.tile}><Text style={s.tileIco}>🏆</Text><Text style={s.tileTxt}>Meilleurs scores</Text></Pressable>
-            <Pressable onPress={() => setStatsOpen(true)} style={s.tile}><Text style={s.tileIco}>📊</Text><Text style={s.tileTxt}>Mes stats</Text></Pressable>
-            <Pressable onPress={() => setScreen('settings')} style={s.tile}><Text style={s.tileIco}>⚙️</Text><Text style={s.tileTxt}>Réglages</Text></Pressable>
-            <Pressable onPress={reloadFresh} style={s.tile} accessibilityLabel="Recharger la dernière version du jeu"><Text style={s.tileIco}>↻</Text><Text style={s.tileTxt}>Mettre à jour</Text></Pressable>
-          </View>
         </ScrollView>
       </SafeAreaView>
     );
@@ -580,7 +599,7 @@ export default function App() {
 
   const review = game.over && game.completed < 50 && !resultSeen;
 
-  const endNames = online ? (pub?.seats ?? []).map((x) => x.name) : solo ? [cleanName(myName, 'Moi'), ...Array.from({ length: game.players - 1 }, (_, i) => BOT_NAMES[i] ?? `Machine ${i + 1}`)] : Array.from({ length: game.players }, (_, i) => `Joueur ${i + 1}`);
+  const endNames = online ? (pub?.seats ?? []).map((x) => x.name) : solo ? [cleanName(myName, 'Moi'), ...Array.from({ length: game.players - 1 }, (_, i) => BOT_NAMES[i] ?? `Machine ${i + 1}`)] : Array.from({ length: game.players }, (_, i) => seat(i));
   if (game.over && !review) {
     return (
       <SafeAreaView style={s.root}>
@@ -618,7 +637,7 @@ export default function App() {
     game.signals.filter((g) => g.kind === kind && g.mission === target.mission && g.pile === target.pile).map((g) => `${KIND_ICON[kind]} ${who2(g.player)}`);
 
   // Sur les missions : « Toi » ou le début du prénom, jamais J1, J2…
-  const who2 = (p: number) => (online || solo ? (!spectator && p === me ? 'Toi' : shortName(seat(p))) : `J${p + 1}`);
+  const who2 = (p: number) => (online || solo ? (!spectator && p === me ? 'Toi' : shortName(seat(p))) : isBot(p) ? shortName(seat(p)) : `J${p + 1}`);
   /** Qui se positionne sur quelle mission (annonces « je peux »), et ce que tu es en train de choisir. */
   const missionBadges = (id: string) => [
     ...(picking !== null && picked.includes(id) ? ['✅'] : []),
@@ -631,14 +650,14 @@ export default function App() {
   const riskMsg = (() => {
     if (!blocked.length) return '';
     const named = online || solo;
-    const names = blocked.map((i) => (named ? (i === me ? 'Toi' : seat(i).replace(' (machine)', '')) : `J${i + 1}`));
+    const names = blocked.map((i) => (named ? (i === me ? 'Toi' : seat(i).replace(' (machine)', '')) : isBot(i) ? seat(i) : `J${i + 1}`));
     if (names.length === 1 && names[0] === 'Toi') return "🚫 Tu ne peux pas jouer en l'état";
     return `🚫 ${names.join(', ')} ne peu${names.length > 1 || names.includes('Toi') ? 'vent' : 't'} pas jouer en l'état`;
   })();
-  const waitingBot = !game.over && (online ? pub?.awaitingGo != null && pub.awaitingGo === game.current : solo && clickMode && game.current !== 0);
+  const waitingBot = !game.over && (online ? pub?.awaitingGo != null && pub.awaitingGo === game.current : (solo || mode === 'together') && clickMode && isBot(game.current));
   const goBot = () => { if (pendingAns.length) return setError('Chacun doit d\'abord dire s\'il peut réussir une mission'); if (online) session()?.go(); else doBotMove(game); setError(''); };
   const botName = seat(game.current).replace(' (machine)', '');
-  const botShort = online || solo ? botName : `J${game.current + 1}`;
+  const botShort = online || solo || isBot(game.current) ? botName : `J${game.current + 1}`;
   const announced = (p: number) => game.canDo.some((a) => a.player === p);
   // Le bouton d'annonce n'apparaît que si le joueur peut vraiment réussir une mission : c'est l'indice, sans dire laquelle ni avec quelle carte.
   // Sans l'indice (réglage), le bouton est toujours là : à chacun de juger, et l'annonce est refusée si elle est fausse.
@@ -646,7 +665,7 @@ export default function App() {
   // Pas pendant ton propre tour : tu joues. L'annonce se fait hors de ton tour, ou juste après avoir joué (avec ta nouvelle carte).
   const announcers: number[] = spectator || game.over ? [] : online || solo
     ? (me !== game.current && can(me) ? [me] : [])
-    : openHands ? game.hands.map((_, i) => i).filter((i) => i !== game.current && can(i)) : handShown && me !== game.current && can(me) ? [me] : [];
+    : openHands ? game.hands.map((_, i) => i).filter((i) => i !== game.current && !isBot(i) && can(i)) : handShown && me !== game.current && can(me) ? [me] : [];
   const sendAnnounce = (p: number, ids: string[]) => {
     if (online) session()?.announce(ids, !hintOn);
     else setGame(setCanDo(game, p, ids, !hintOn));
@@ -685,7 +704,7 @@ export default function App() {
       setError(''); setSelected(null); setSigMode('play');
       return;
     }
-    if (solo && game.current !== 0) return setError("Ce n'est pas encore ton tour");
+    if (isBot(game.current)) return setError(solo ? "Ce n'est pas encore ton tour" : `C'est à ${seat(game.current)} de jouer`);
     if (!sel) return setError("Choisis d'abord une carte");
     const covered = game.piles[pile][game.piles[pile].length - 1];
     const r = play(game, sel.id, pile);
@@ -708,7 +727,7 @@ export default function App() {
   const zoomDef = game.missions.find((m) => m.id === textFor) ?? null;
   const sigHint = { play: '', help: 'Touche la mission pour laquelle tu peux aider', good: 'Touche le tas où tu as une bonne carte', stop: 'Touche le tas où il ne faut pas jouer' }[sigMode];
   const toggleSig = (k: SignalKind) => setSigMode(sigMode === k ? 'play' : k);
-  const turnTitle = review ? '🛑 Fin' : spectator ? `👀 ${seat(game.current)} joue…` : solo || online ? (game.current === me ? 'À toi de jouer' : waitingBot ? `${botName} va jouer` : `${seat(game.current)} joue…`) : `Joueur ${game.current + 1} joue`;
+  const turnTitle = review ? '🛑 Fin' : spectator ? `👀 ${seat(game.current)} joue…` : solo || online ? (game.current === me ? 'À toi de jouer' : waitingBot ? `${botName} va jouer` : `${seat(game.current)} joue…`) : isBot(game.current) ? `${seat(game.current)} va jouer` : `Joueur ${game.current + 1} joue`;
   const stuck = game.current;
   const stuckYou = (online || solo) && stuck === me;
   const stuckName = seat(stuck).replace(' (machine)', '');
@@ -716,10 +735,10 @@ export default function App() {
   const why = review
     ? `${stuckYou ? "Tu n'as" : `${stuckName} n'a`} ${game.hands[stuck].length ? `aucune carte jouable : ${game.hands[stuck].map(show).join(' ')} ne vont sur aucun des tas (${t.map(show).join(' ')}).` : 'plus aucune carte en main.'}`
     : '';
-  const labels = solo ? game.hands.map((_, i) => ({ name: i === 0 ? 'Toi' : seat(i), avatar: i === 0 ? '🙂' : '🤖' })) : online ? game.hands.map((_, i) => ({ name: !spectator && i === me ? 'Toi' : seat(i).replace(' (machine)', ''), avatar: pub?.seats[i]?.bot ? '🤖' : !spectator && i === me ? '🙂' : '👤' })) : undefined;
+  const labels = solo ? game.hands.map((_, i) => ({ name: i === 0 ? 'Toi' : seat(i), avatar: i === 0 ? '🙂' : '🤖' })) : mode === 'together' && localBots ? game.hands.map((_, i) => ({ name: isBot(i) ? seat(i) : `J${i + 1}`, avatar: isBot(i) ? '🤖' : '👤' })) : online ? game.hands.map((_, i) => ({ name: !spectator && i === me ? 'Toi' : seat(i).replace(' (machine)', ''), avatar: pub?.seats[i]?.bot ? '🤖' : !spectator && i === me ? '🙂' : '👤' })) : undefined;
 
   // « À toi de jouer ! » / « Au tour de X » : dans la marge noire du bas quand il n'y a aucun bouton à afficher, sinon au-dessus des boutons.
-  const bannerEl = (online || solo ? game.current === me : true)
+  const bannerEl = (online || solo ? game.current === me : !isBot(game.current))
     ? <Text style={s.turnMine} numberOfLines={1}>👉 {online || solo ? 'À toi de jouer !' : `J${game.current + 1}, à toi de jouer !`}</Text>
     : <Text style={s.turnOther} numberOfLines={1}>Au tour de {seat(game.current).replace(' (machine)', '')}</Text>;
   const bannerIsDefault = !error && picking === null && sigMode === 'play' && pendingAns.length === 0 && !waitingBot;
@@ -753,10 +772,10 @@ export default function App() {
         <TableScene game={game} solo={solo} labels={labels} piles={pileViews} onPile={drop}
           meIndex={me} hand={spectator ? [] : hand} handShown={handShown} selectedId={selected}
           onSelect={(id) => { setSelected(selected === id ? null : id); setError(''); setSigMode('play'); }}
-          onReveal={() => { setRevealed(true); setSigMode('play'); }} revealAll={openHands || review} scale={scale} handScale={loupe ? 0.54 : roomy ? 0.72 : undefined} 
+          onReveal={() => { if (isBot(game.current)) return; setRevealed(true); setSigMode('play'); }} revealAll={openHands || review} scale={scale} handScale={loupe ? 0.54 : roomy ? 0.72 : undefined} 
           lastPlay={lastPlay} pauseMs={effPause}
-          who={(i) => (online ? (i === me ? 'Toi' : seat(i)) : solo ? (i === 0 ? 'Toi' : seat(i)) : `J${i + 1}`)}
-          onSkip={() => { if (solo && game.current !== 0 && !clickMode) doBotMove(game); else setLastPlay(null); }} />
+          who={(i) => (online ? (i === me ? 'Toi' : seat(i)) : solo ? (i === 0 ? 'Toi' : seat(i)) : isBot(i) ? seat(i) : `J${i + 1}`)}
+          onSkip={() => { if (isBot(game.current) && !clickMode) doBotMove(game); else setLastPlay(null); }} />
       </View>
 
       {online && osnap?.isHost && osnap.requests.map((r) => (
@@ -939,6 +958,10 @@ const s = StyleSheet.create({
   bigTitle: { color: '#f8fafc', fontSize: 19, fontWeight: '800' },
   bigSub: { color: '#94a3b8', fontSize: 14 },
   link: { alignSelf: 'center', padding: 12 },
+  cornerRow: { alignSelf: 'stretch', alignItems: 'flex-end' },
+  cornerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1e293b', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#334155' },
+  cornerTxt: { fontSize: 20, color: '#e2e8f0' },
+  cornerCard: { alignSelf: 'stretch', backgroundColor: '#111c33', borderRadius: 16, padding: 12, gap: 10, borderWidth: 1, borderColor: '#334155' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', alignSelf: 'stretch' },
   tile: { width: '48%', backgroundColor: '#1e293b', borderRadius: 14, paddingVertical: 14, alignItems: 'center', gap: 4, borderWidth: 1, borderColor: '#334155' },
   tileIco: { fontSize: 22 },
