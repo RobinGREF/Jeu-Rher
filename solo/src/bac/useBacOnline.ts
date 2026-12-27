@@ -35,6 +35,7 @@ export function useBacOnline() {
   return {
     kind, snap, busy, error, session: ref, known,
     create: (name: string) => run((be) => BacSession.create(be, name, timing)),
+    solo: async (name: string, bots = 2) => { await run((be) => BacSession.create(be, name, timing)); await ref.current?.startSolo(bots); },
     join: (code: string, name: string) => run((be) => BacSession.join(be, code, name, timing)),
     leave: () => { ref.current?.leave(); ref.current = null; setSnap(null); setError(null); },
   };

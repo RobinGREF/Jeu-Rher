@@ -119,9 +119,10 @@ export function BacGame({ onHome }: { onHome: () => void }) {
         ) : (
           <>
             {!!pending && <Text style={st.info}>👋 Invitation au salon {pending} : saisis ton prénom puis touche « Rejoindre ».</Text>}
-            <Text style={st.label}>Ton prénom</Text>
-            <TextInput value={name} onChangeText={remember} placeholder="Écris ton prénom" placeholderTextColor="#64748b" maxLength={14} style={st.input} accessibilityLabel="Ton prénom" />
-            <Btn label="🌐 Créer une partie" disabled={onl.busy || !name.trim()} onPress={() => { void onl.create(name); }} />
+            <TextInput value={name} onChangeText={remember} placeholder="Ton prénom" placeholderTextColor="#64748b" maxLength={14} style={st.input} accessibilityLabel="Ton prénom" />
+            <Btn label="▶ Jouer contre les machines" disabled={onl.busy || !name.trim()} onPress={() => { void onl.solo(name); }} />
+            <Btn kind="ghost" label="👥 Jouer avec des amis" disabled={onl.busy || !name.trim()} onPress={() => { void onl.create(name); }} />
+            <Text style={st.muted}>Un ami t'a envoyé un code ? Entre-le ici :</Text>
             <View style={st.row}>
               <TextInput value={code} onChangeText={(v) => setCode(normalizeCode(v))} placeholder="CODE" placeholderTextColor="#64748b" autoCapitalize="characters"
                 maxLength={4} style={[st.input, st.codeInput]} accessibilityLabel="Code du salon" />
@@ -362,7 +363,10 @@ export function BacGame({ onHome }: { onHome: () => void }) {
           <Text style={st.totalPts}>{r.pts} pts</Text>
         </View>
       ))}
-      <Btn label="← Retour au menu" onPress={leave} />
+      {snap.isHost
+        ? <Btn label="🔁 Rejouer" onPress={() => { void onl.session.current?.restart(); }} />
+        : <Text style={st.muted}>L'hôte peut relancer une partie…</Text>}
+      <Btn kind="ghost" label="← Retour au menu" onPress={leave} />
     </>,
   );
 }

@@ -153,3 +153,32 @@ test('dictionnaire : le mot inconnu est refusé aux points, puis repêché par u
 });
 
 import { makeKnown } from './engine';
+
+test('« Jouer contre les machines » : un geste lance la partie, puis « Rejouer » repart de zéro avec les mêmes joueurs', async () => {
+  const store = new MemoryStore();
+  const host = await BacSession.create(new StoreBackend(store, 'h0'), 'Robin', timing);
+  await host.startSolo(2, { rounds: 1, seconds: 30, categories: ['prenom', 'pays', 'animal'] });
+  await until(() => host.snapshot.view?.phase === 'write');
+  assert.deepEqual(view(host).seats.map((s) => [s.name, !!s.bot]), [['Robin', false], ['Jack', true], ['Anne', true]]);
+  await host.act({ t: 'stop' });
+  await host.act({ t: 'answers', answers: { prenom: `${view(host).letter}lex`, pays: '', animal: '' } });
+  await until(() => view(host).phase === 'vote');
+  await host.act({ t: 'ready' });
+  await until(() => view(host).phase === 'scores');
+  await host.next();
+  await until(() => view(host).phase === 'final');
+  await host.restart();
+  await until(() => view(host).phase === 'write' && view(host).roundNo === 1);
+  assert.deepEqual(Object.values(view(host).totals), [0, 0, 0], 'points remis à zéro');
+  assert.equal(view(host).seats.length, 3, 'mêmes joueurs');
+});
+
+test('« Rejouer » : réservé à l\'hôte et seulement à la fin de la partie', async () => {
+  const { host, guests } = await room(2);
+  await host.start({ rounds: 1, seconds: 30, categories: ['prenom', 'pays', 'animal'] });
+  await until(() => guests[0].snapshot.view?.phase === 'write');
+  await host.restart();
+  assert.equal(view(host).roundNo, 1, 'pas de rejeu en pleine partie');
+  await guests[0].restart();
+  assert.equal(view(host).phase, 'write');
+});

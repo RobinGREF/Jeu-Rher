@@ -191,6 +191,32 @@ export class BacSession {
     } catch (e) { this.fail(e); }
   }
 
+  /** Hôte : crée la partie « contre les machines » d'un seul geste (n machines, réglages par défaut). */
+  async startSolo(n: number, settings: Partial<Settings> = {}) {
+    const ready = () => this.snap.isHost && this.snap.phase === 'lobby' && this.snap.players.length > 0;
+    if (!ready()) {
+      await new Promise<void>((resolve, reject) => {
+        const off = this.onChange(() => { if (ready()) { off(); clearTimeout(t); resolve(); } });
+        const t = setTimeout(() => { off(); reject(new Error('Le salon ne répond pas, réessaie.')); }, 8000);
+      }).catch((e) => { this.fail(e); });
+      if (!ready()) return;
+    }
+    const bots = BOT_NAMES.slice(0, Math.max(1, Math.min(n, MAX_PLAYERS - 1)));
+    try {
+      this.meta = { ...this.meta!, bots };
+      await this.be.set(this.path('meta'), this.meta);
+    } catch (e) { return this.fail(e); }
+    await this.start(settings);
+  }
+
+  /** Hôte : rejoue tout de suite, avec les mêmes joueurs et les mêmes réglages, à la fin d'une partie. */
+  async restart() {
+    if (!this.snap.isHost || this.phase !== 'final') return;
+    this.totals = Object.fromEntries(this.seats.map((x) => [x.uid, 0]));
+    this.roundNo = 0; this.used = [];
+    try { await this.beginRound(); } catch (e) { this.fail(e); }
+  }
+
   /** Hôte : ajoute une machine au salon (avant le début), dans la limite des 8 places. */
   async addBot() {
     if (!this.snap.isHost || this.snap.phase !== 'lobby' || !this.meta) return;
