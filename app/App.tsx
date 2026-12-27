@@ -32,7 +32,7 @@ import { clearLocal, clearRoom, loadLocal, loadRoom, saveLocal, saveRoom } from 
 import { reloadFresh } from './src/reload';
 
 type Mode = 'solo' | 'together' | 'online';
-type Screen = 'home' | 'together' | 'settings' | 'tv';
+type Screen = 'home' | 'offline' | 'online' | 'settings';
 
 const DEFAULTS = { bots: 2, pauseMs: 5000, manual: true, phrasesOn: false, openHands: false, alertsOn: true, ask: true, musicOn: true, musicTrack: DEFAULT_TRACK_50M, hint: true, risk: true, loupe: false, size: '' };
 /** Réglages gardés d'une visite à l'autre (facultatif : sans stockage, on repart des valeurs par défaut). */
@@ -396,20 +396,67 @@ export default function App() {
   if (!game) {
     const back = <Pressable onPress={() => setScreen('home')} style={s.link}><Text style={s.linkTxt}>← Retour</Text></Pressable>;
 
-    if (screen === 'tv') {
+    const createOnline = () => { setMode('online'); setTv(false); onl.create(myName); };
+    const joinOnline = () => { setMode('online'); setTv(false); onl.join(codeInput, myName); if (invited) { setInvited(null); clearRoomParam(); } };
+
+    if (screen === 'offline') {
       return (
         <SafeAreaView style={s.root}>
           <StatusBar style="light" />
           <ScrollView contentContainerStyle={s.home}>
-            <Text style={s.title}>📺 Écran télé</Text>
-            <Text style={s.sub}>Suivre la table sur un grand écran, sans jouer.{'\n'}Ouvre le jeu sur la télé, tape le code du salon.</Text>
-            <TextInput value={codeInput} onChangeText={(v) => setCodeInput(v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))}
-              placeholder="CODE" placeholderTextColor="#64748b" autoCapitalize="characters" maxLength={4}
-              style={[s.input, s.codeInput, { alignSelf: 'center' }]} accessibilityLabel="Code du salon pour la télé" />
-            {!!onl.error && <Text style={s.err}>{onl.error}</Text>}
-            <Pressable style={[s.btn, codeInput.length !== 4 && { opacity: 0.4 }]} disabled={onl.busy || codeInput.length !== 4} onPress={() => { setMode('online'); setTv(true); onl.watch(codeInput); }}>
-              <Text style={s.btnTxt}>Afficher la table</Text>
-            </Pressable>
+            <Text style={s.title}>📴 Hors ligne</Text>
+            <Text style={s.label}>🤖 Avec des machines (tu joues seul)</Text>
+            <View style={s.row}>
+              {[1, 2, 3].map((n) => (
+                <Pressable key={n} style={[s.btn, s.grow, { marginTop: 0 }]} accessibilityLabel={`Jouer avec ${n} machine${n > 1 ? 's' : ''}`}
+                  onPress={() => { setBots(n); setMode('solo'); setPendingStart(true); }}>
+                  <Text style={[s.btnTxt, { textAlign: 'center' }]}>{n} machine{n > 1 ? 's' : ''}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={[s.label, { marginTop: 12 }]}>👥 Sans machine (on se passe le téléphone)</Text>
+            <View style={s.row}>
+              {[2, 3, 4].map((n) => (
+                <Pressable key={n} style={[s.mode, s.grow, { alignItems: 'center', paddingVertical: 16 }]} accessibilityLabel={`${n} joueurs sur ce téléphone`}
+                  onPress={() => { setPlayers(n); setMode('together'); setPendingStart(true); }}>
+                  <Text style={s.modeTxt}>{n} joueurs</Text>
+                </Pressable>
+              ))}
+            </View>
+            {back}
+          </ScrollView>
+        </SafeAreaView>
+      );
+    }
+
+    if (screen === 'online') {
+      return (
+        <SafeAreaView style={s.root}>
+          <StatusBar style="light" />
+          <ScrollView contentContainerStyle={s.home}>
+            <Text style={s.title}>🌐 En ligne</Text>
+            <Text style={s.sub}>Chacun sur son téléphone</Text>
+            {!onl.kind ? (
+              <Text style={s.err}>Le mode en ligne n'est pas configuré sur cette version (voir docs/en-ligne.md).</Text>
+            ) : (
+              <>
+                <Pressable style={s.btn} disabled={onl.busy || !myName.trim()} onPress={createOnline}>
+                  <Text style={s.btnTxt}>Créer une partie</Text>
+                </Pressable>
+                <Text style={s.hint}>Tu reçois un code à envoyer à tes amis. Tu peux ajouter des machines dans le salon.</Text>
+                <View style={s.row}>
+                  <TextInput value={codeInput} onChangeText={(v) => setCodeInput(v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))}
+                    placeholder="CODE" placeholderTextColor="#64748b" autoCapitalize="characters" maxLength={4}
+                    style={[s.input, s.codeInput]} accessibilityLabel="Code du salon" />
+                  <Pressable style={[s.mode, codeInput.length === 4 && s.modeOn]} disabled={onl.busy || codeInput.length !== 4} onPress={joinOnline}>
+                    <Text style={[s.modeTxt, codeInput.length === 4 && s.modeTxtOn]}>Rejoindre</Text>
+                  </Pressable>
+                </View>
+                {!myName.trim() && <Text style={s.hint}>Écris ton prénom sur l'accueil pour créer ou rejoindre.</Text>}
+                {!!onl.error && <Text style={s.err}>{onl.error}</Text>}
+                {onl.kind === 'local' && <Text style={s.hint}>Test local : les autres joueurs sont les autres onglets de ce navigateur.</Text>}
+              </>
+            )}
             {back}
           </ScrollView>
         </SafeAreaView>
@@ -472,8 +519,6 @@ export default function App() {
 
     const resLocal = loadLocal()?.mode === 'solo' ? loadLocal() : null; // l'ancien mode « un téléphone » n'existe plus
     const resRoom = onl.kind ? loadRoom() : null;
-    const createOnline = () => { setMode('online'); setTv(false); onl.create(myName); };
-    const joinOnline = () => { setMode('online'); setTv(false); onl.join(codeInput, myName); if (invited) { setInvited(null); clearRoomParam(); } };
     return (
       <SafeAreaView style={s.root}>
         <StatusBar style="light" />
@@ -507,38 +552,14 @@ export default function App() {
           <TextInput value={myName} onChangeText={(v) => { setMyName(v); try { localStorage.setItem('50m-name', v); } catch { /* sans stockage */ } }}
             placeholder="Écris ton prénom" placeholderTextColor="#64748b" maxLength={14} style={s.input} accessibilityLabel="Ton prénom" />
 
-          <Text style={[s.label, { marginTop: 4 }]}>🤖 Jouer tout de suite contre des machines</Text>
-          <View style={s.row}>
-            {[1, 2, 3].map((n) => (
-              <Pressable key={n} style={[s.btn, s.grow, { marginTop: 0 }]} accessibilityLabel={`Jouer avec ${n} machine${n > 1 ? 's' : ''}`}
-                onPress={() => { setBots(n); setMode('solo'); setPendingStart(true); }}>
-                <Text style={[s.btnTxt, { textAlign: "center" }]}>{n} machine{n > 1 ? "s" : ""}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          {!onl.kind ? (
-            <Text style={s.err}>Le mode en ligne n'est pas configuré sur cette version (voir docs/en-ligne.md). Tu peux jouer contre des machines.</Text>
-          ) : (
-            <>
-              <Text style={[s.label, { marginTop: 8 }]}>👥 Jouer avec des amis</Text>
-              <Pressable style={s.bigBtn} disabled={onl.busy} onPress={createOnline}>
-                <Text style={s.bigTitle}>🌐 Créer une partie</Text>
-                <Text style={s.bigSub}>Tu reçois un code à envoyer à tes amis</Text>
-              </Pressable>
-              <View style={s.row}>
-                <TextInput value={codeInput} onChangeText={(v) => setCodeInput(v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4))}
-                  placeholder="CODE" placeholderTextColor="#64748b" autoCapitalize="characters" maxLength={4}
-                  style={[s.input, s.codeInput]} accessibilityLabel="Code du salon" />
-                <Pressable style={[s.mode, codeInput.length === 4 && s.modeOn]} disabled={onl.busy || codeInput.length !== 4} onPress={joinOnline}>
-                  <Text style={[s.modeTxt, codeInput.length === 4 && s.modeTxtOn]}>Rejoindre</Text>
-                </Pressable>
-              </View>
-              {!!onl.error && <Text style={s.err}>{onl.error}</Text>}
-              <Pressable onPress={() => setScreen('tv')} style={s.tvBtn}><Text style={s.tileTxt}>📺 Écran télé · suivre la table sans jouer</Text></Pressable>
-              {onl.kind === 'local' && <Text style={s.hint}>Test local : les autres joueurs sont les autres onglets de ce navigateur.</Text>}
-            </>
-          )}
+          <Pressable style={s.bigBtn} onPress={() => setScreen('offline')} accessibilityLabel="Jouer hors ligne">
+            <Text style={s.bigTitle}>📴 Jouer hors ligne</Text>
+            <Text style={s.bigSub}>Sur ce téléphone, avec ou sans machines</Text>
+          </Pressable>
+          <Pressable style={s.bigBtn} onPress={() => setScreen('online')} accessibilityLabel="Jouer en ligne">
+            <Text style={s.bigTitle}>🌐 Jouer en ligne</Text>
+            <Text style={s.bigSub}>Chacun sur son téléphone, avec un code</Text>
+          </Pressable>
 
           <View style={s.tiles}>
             <Pressable onPress={openScores} style={s.tile}><Text style={s.tileIco}>🏆</Text><Text style={s.tileTxt}>Meilleurs scores</Text></Pressable>
