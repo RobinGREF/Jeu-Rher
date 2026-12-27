@@ -129,7 +129,6 @@ export default function App() {
   const [scores, setScores] = useState<ScoreEntry[]>(loadScores);
   const [scoresOpen, setScoresOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [homeMenu, setHomeMenu] = useState(false); // encart « paramètres » en haut à droite de l'accueil
   const [lastRank, setLastRank] = useState<number | null>(null);
   const [lastScoreId, setLastScoreId] = useState<string | null>(null);
   const [lastCode, setLastCode] = useState<string | null>(null); // salon de la dernière partie en ligne (pour la repérer dans le tableau partagé)
@@ -481,8 +480,16 @@ export default function App() {
         <SafeAreaView style={s.root}>
           <StatusBar style="light" />
           <ScrollView contentContainerStyle={s.home}>
-            <Text style={s.title}>Réglages</Text>
-            <Text style={s.label}>Affichage</Text>
+            <Text style={s.title}>⚙️ Réglages</Text>
+            <Text style={s.label}>Ton prénom</Text>
+            <TextInput value={myName} onChangeText={(v) => { setMyName(v); try { localStorage.setItem('50m-name', v); } catch { /* sans stockage */ } }}
+              placeholder="Écris ton prénom" placeholderTextColor="#64748b" maxLength={14} style={s.input} accessibilityLabel="Ton prénom" />
+            <View style={s.tiles}>
+              <Pressable onPress={openScores} style={s.tile}><Text style={s.tileIco}>🏆</Text><Text style={s.tileTxt}>Meilleurs scores</Text></Pressable>
+              <Pressable onPress={() => setStatsOpen(true)} style={s.tile}><Text style={s.tileIco}>📊</Text><Text style={s.tileTxt}>Mes stats</Text></Pressable>
+              <Pressable onPress={reloadFresh} style={s.tile} accessibilityLabel="Recharger la dernière version du jeu"><Text style={s.tileIco}>↻</Text><Text style={s.tileTxt}>Mettre à jour</Text></Pressable>
+            </View>
+            <Text style={[s.label, { marginTop: 8 }]}>Affichage</Text>
             <Text style={s.hint}>Taille des missions :</Text>
             <View style={s.row}>
               {([['normal', 'Normal'], ['medium', 'Moyen'], ['large', '🔍 Grand (loupe)']] as const).map(([k, label]) => (
@@ -537,21 +544,8 @@ export default function App() {
         <StatusBar style="light" />
         <ScrollView contentContainerStyle={s.home}>
           <View style={s.cornerRow}>
-            <Pressable onPress={() => setHomeMenu(!homeMenu)} style={s.cornerBtn} accessibilityLabel="Paramètres, scores et stats"><Text style={s.cornerTxt}>{homeMenu ? '✕' : '⚙️'}</Text></Pressable>
+            <Pressable onPress={() => setScreen('settings')} style={s.cornerBtn} accessibilityLabel="Réglages, prénom, scores et stats"><Text style={s.cornerTxt}>⚙️</Text></Pressable>
           </View>
-          {homeMenu && (
-            <View style={s.cornerCard}>
-              <Text style={s.label}>Ton prénom</Text>
-              <TextInput value={myName} onChangeText={(v) => { setMyName(v); try { localStorage.setItem('50m-name', v); } catch { /* sans stockage */ } }}
-                placeholder="Écris ton prénom" placeholderTextColor="#64748b" maxLength={14} style={s.input} accessibilityLabel="Ton prénom" />
-              <View style={s.tiles}>
-                <Pressable onPress={openScores} style={s.tile}><Text style={s.tileIco}>🏆</Text><Text style={s.tileTxt}>Meilleurs scores</Text></Pressable>
-                <Pressable onPress={() => setStatsOpen(true)} style={s.tile}><Text style={s.tileIco}>📊</Text><Text style={s.tileTxt}>Mes stats</Text></Pressable>
-                <Pressable onPress={() => setScreen('settings')} style={s.tile}><Text style={s.tileIco}>⚙️</Text><Text style={s.tileTxt}>Réglages</Text></Pressable>
-                <Pressable onPress={reloadFresh} style={s.tile} accessibilityLabel="Recharger la dernière version du jeu"><Text style={s.tileIco}>↻</Text><Text style={s.tileTxt}>Mettre à jour</Text></Pressable>
-              </View>
-            </View>
-          )}
           <Text style={s.title}>50 Missions</Text>
           <Text style={s.sub}>Jeu de cartes coopératif</Text>
 
@@ -961,7 +955,6 @@ const s = StyleSheet.create({
   cornerRow: { alignSelf: 'stretch', alignItems: 'flex-end' },
   cornerBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1e293b', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#334155' },
   cornerTxt: { fontSize: 20, color: '#e2e8f0' },
-  cornerCard: { alignSelf: 'stretch', backgroundColor: '#111c33', borderRadius: 16, padding: 12, gap: 10, borderWidth: 1, borderColor: '#334155' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', alignSelf: 'stretch' },
   tile: { width: '48%', backgroundColor: '#1e293b', borderRadius: 14, paddingVertical: 14, alignItems: 'center', gap: 4, borderWidth: 1, borderColor: '#334155' },
   tileIco: { fontSize: 22 },
