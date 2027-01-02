@@ -35,6 +35,9 @@ Tous les jeux vivent dans ce dépôt : `app/` (50 Missions, → `/50-missions/`)
 
 Les petits jeux solo (Duel de savoir, Mémo des paires) vivent dans `solo/` : un seul projet Expo, construit une fois par jeu (`EXPO_PUBLIC_GAME=duel|memo`) et servi sous `/duel-de-savoir/` et `/memo/`. Pour un nouveau jeu solo : ajouter son dossier dans `solo/src/`, un cas dans `solo/App.tsx`, une entrée dans la boucle du workflow, et une ligne dans `hub/games.json`.
 
+## Enquête en grille (`solo/src/enquete/`, `/enquete-en-grille/`)
+Jeu de déduction sur grille, inspiré du genre des « grilles-meurtres » (règles et énigmes originales). Moteur séparé de l'interface : `engine.ts` (modèle, indices structurés, texte français généré, solveur), `hints.ts` (aide expliquée), `EnqueteGame.tsx` (interface). Énigmes : `tuto.ts` (4x4 du tutoriel) + `generated.ts`, produit par `npx tsx src/enquete/gen.ts > src/enquete/generated.ts` (à relancer seulement pour renouveler le catalogue). Les tests vérifient que chaque énigme a **une seule** solution et que l'aide ne propose que des déductions valides. Progression : `enquete-save` (stockage du navigateur).
+
 ## Installation (raccourci)
 Seule la **page d'accueil « Jeu des vacances »** est installable (« Ajouter à l'écran d'accueil » / « Installer l'application »), avec son manifeste `hub/manifest.webmanifest` et ses icônes `hub/icons/hub-*.png`. Son périmètre (`scope`) couvre tout le site : les jeux s'ouvrent dans la même fenêtre d'application, et le bouton « ← Jeux » de chaque jeu ramène à l'accueil. Les jeux n'ont pas de manifeste propre : on n'installe qu'un seul raccourci. La page d'accueil affiche les jeux en grille de logos carrés (2 par ligne).
 

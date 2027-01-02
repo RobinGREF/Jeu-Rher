@@ -35,6 +35,13 @@
       "emoji": "🎴",
       "couleur": "#0ea5e9",
       "url": "memo/"
+    },
+    {
+      "titre": "Enquête en grille",
+      "description": "Énigmes de déduction : place les suspects et la victime sur le plan grâce aux indices, puis désigne le meurtrier. De 4x4 à 8x8, avec une aide qui explique.",
+      "emoji": "🔎",
+      "couleur": "#7c3aed",
+      "url": "enquete-en-grille/"
     }
   ]
 }

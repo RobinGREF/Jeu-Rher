@@ -10,6 +10,7 @@ Ce dépôt contient **tous les jeux de Robin**. Chaque jeu a **son propre dossie
 | Duel de savoir | `solo/src/duel/` | `/duel-de-savoir/` |
 | Mémo des paires | `solo/src/memo/` | `/memo/` |
 | Petit bac | `solo/src/bac/` | `/petit-bac/` |
+| Enquête en grille | `solo/src/enquete/` | `/enquete-en-grille/` |
 
 ## Règles
 1. **Ne pas intégrer un jeu dans l'appli d'un autre** et ne pas créer de seconde « liste de jeux » dans une appli (une première tentative de ce genre — `GameHub`/`Root` dans `app/` — a été retirée). La liste est **uniquement** `hub/games.json`.
